@@ -2,7 +2,7 @@
 
 Simulación física en Python (modelo de caja de balance de masa para $\text{PM}_{2.5}$) que compara una noche completa de 8 horas (22:00 a 06:00) quemando una espiral antimosquitos en un dormitorio con la ventana cerrada frente a la ventana abierta.
 
-Proyecto inspirado en Oddly Cubes (@oddlycubes): [reel original en Instagram (`DgpuxZ1Ts70`)](https://www.instagram.com/reel/DgpuxZ1Ts70/). A diferencia de las cifras sin unidad del vídeo de referencia, aquí todas las magnitudes se obtienen integrando el balance de masa físico en unidades del Sistema Internacional.
+A diferencia de las cifras sin unidad del vídeo de referencia, aquí todas las magnitudes se obtienen integrando el balance de masa físico en unidades del Sistema Internacional.
 
 ## Modelo físico y parámetros
 
@@ -44,6 +44,5 @@ python3 -m pytest -v
 
 ## Créditos y licencia sonora
 
-- **Inspiración:** inspirado en Oddly Cubes (@oddlycubes) — [Instagram Reel `DgpuxZ1Ts70`](https://www.instagram.com/reel/DgpuxZ1Ts70/).
 - **Fuente científica única:** Liu, W., Zhang, J., Hashim, J. H., Jalaludin, J., Hashim, Z., & Goldstein, B. D. (2003). *Mosquito Coil Emissions and Health Implications*. Environmental Health Perspectives, 111(12), 1454–1460.
 - **Audio:** pista sintetizada íntegramente en Python mediante síntesis aditiva senoidal en `render.py` (`generar_musica_cc0`), dedicada al dominio público bajo **CC0 1.0 Universal**.

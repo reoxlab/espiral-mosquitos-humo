@@ -36,7 +36,7 @@ cumple el esqueleto maestro (guía de marca §2.3). Triaje de la v1.0.0
   en curso; t=43,5: finales 13 187 / 1 999 µg/m³, cociente 6,60×,
   dosis 4,02×). Los números medidos NO cambian.
 - **Sin leyenda de crédito al autor original** en los fotogramas
-  (no aparece Oddly Cubes / @oddlycubes en el vídeo): conforme.
+  (no aparece / en el vídeo): conforme.
   La mención «Liu et al., 2003» en pantalla es una fuente
   científica, no una leyenda de crédito al autor del reel; se
   conserva en el vídeo (ver nota sobre el texto, abajo).
@@ -163,8 +163,7 @@ zonas seguras libres.
    (Liu et al., 2003)». Criterio del trabajador: **el párrafo es
    contenido científico (la cifra 75–137 es el dato que da sentido
    al vídeo y la cita es la fuente de esa cifra, no una leyenda de
-   crédito al autor del reel)** — distinto de «Inspirado en…» /
-   «de [autor]» / enlace al reel original, que sí están prohibidos
+   «de [autor]» / enlace, que sí están prohibidos
    y aquí NO aparecen. Mi criterio es **conservarlo** (quitarlo
    dejaría la equivalencia 75–137 sin fuente y el veredicto del
    vídeo la cita igual), pero la decisión es del coordinador: si

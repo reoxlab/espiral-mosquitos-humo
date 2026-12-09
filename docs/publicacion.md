@@ -9,6 +9,5 @@ Simulamos en Python una noche completa (8 horas, de 22:00 a 06:00) usando un mod
 - Cociente medido: 6,60× más concentración y 4,02× más dosis inhalada con la ventana cerrada.
 - Referencia científica: 1 espiral equivale a 75–137 cigarrillos de humo fino PM₂.₅ (Liu et al., 2003).
 
-Inspirado en Oddly Cubes (@oddlycubes): https://www.instagram.com/reel/DgpuxZ1Ts70/
 
 Simulado con Python · Reox Lab · Música propia (CC0 1.0)
