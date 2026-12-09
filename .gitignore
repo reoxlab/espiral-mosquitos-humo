@@ -4,5 +4,6 @@ __pycache__/
 *.log
 graphify-out/
 launch.out
+launch-*.out
 launch.sh
 

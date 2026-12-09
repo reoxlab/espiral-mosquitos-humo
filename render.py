@@ -1,4 +1,4 @@
-"""Renderiza el vídeo vertical 9:16 (45,0 s, 1080x1920, 30 fps) con Matplotlib."""
+"""Renderiza el vídeo vertical 9:16 v1.1.0 (45,0 s, 1080x1920, 30 fps) con Matplotlib."""
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -26,12 +26,14 @@ from simulacion import (
 
 BASE = Path(__file__).resolve().parent
 RUTA_LOGO = BASE / "assets/logo-v2.png"
-RUTA_VIDEO = BASE / "video/espiral-mosquitos-humo-9x16-v100.mp4"
+RUTA_VIDEO = BASE / "entrega/espiral-mosquitos-humo-9x16-v110.mp4"
 RUTA_CODIGO = BASE / "simulacion.py"
 
 ANCHO, ALTO, FPS = 1080, 1920, 30
 DURACION_VIDEO_S = 45.0
+DURACION_SIM_VIDEO_S = 36.0
 TOTAL_FOTOGRAMAS = int(DURACION_VIDEO_S * FPS)
+FOTOGRAMAS_SIM = int(DURACION_SIM_VIDEO_S * FPS)
 
 FONDO = "#0B0F1A"
 PANEL = "#121828"
@@ -90,16 +92,33 @@ def formatear_reloj(horas_sim: float) -> str:
     return f"{hh:02d}:{mm:02d}"
 
 
+def tiempo_simulado_h(t_video: float) -> float:
+    """Mapea el tiempo de vídeo [0, 36] s al tiempo físico de noche [0, 8] h.
+
+    Parámetros:
+        t_video: Instante actual del vídeo en segundos.
+
+    Devuelve:
+        Tiempo físico transcurrido desde las 22:00 en horas [0,0, 8,0].
+
+    Notas:
+        Usa tramos suaves alineados con el esqueleto maestro: inicio lento en
+        gancho/referencia (0-10 s), avance hasta ~00:30 en cambio (10-20 s),
+        núcleo técnico (20-24 s) y contraste hasta las 06:00 (24-35 s) con
+        pausa de 1 s en las cifras finales antes del veredicto (36-42 s).
+    """
+    t = float(np.clip(t_video, 0.0, DURACION_SIM_VIDEO_S))
+    nudos_video = (0.0, 3.0, 10.0, 20.0, 24.0, 35.0, 36.0)
+    nudos_horas = (0.0, 0.15, 0.30, 2.50, 3.60, 8.00, 8.00)
+    return float(np.interp(t, nudos_video, nudos_horas))
+
+
 @lru_cache(maxsize=1)
 def cargar_logo() -> np.ndarray:
     """Carga y normaliza assets/logo-v2.png en formato RGBA para Matplotlib.
 
     Devuelve:
-        Arreglo uint8 (H, W, 4) con esquinas ligeramente redondeadas.
-
-    Notas:
-        Se aplican esquinas redondeadas en máscara alfa para integrarse en
-        la pastilla superior y en la tarjeta final sin bordes duros.
+        Arreglo uint8 (H, W, 4) con esquinas suavemente redondeadas.
     """
     img = Image.open(RUTA_LOGO).convert("RGBA").resize((240, 240), Image.Resampling.LANCZOS)
     mascara = Image.new("L", img.size, 0)
@@ -133,38 +152,6 @@ def _color_token(tipo) -> str:
     return "#EDF2F7"
 
 
-@lru_cache(maxsize=1)
-def construir_lienzo_codigo() -> tuple[np.ndarray, int]:
-    """Renderiza todo el archivo simulacion.py con resaltado sintáctico.
-
-    Devuelve:
-        Tupla (imagen_rgb_numpy, total_lineas) lista para recorte deslizante.
-
-    Notas:
-        Pre-renderizar la tira completa de código evita crear cientos de
-        artistas de texto por fotograma y acelera el codificado 30x.
-    """
-    lineas = RUTA_CODIGO.read_text(encoding="utf-8").splitlines()
-    fuente = ImageFont.truetype(FONDO_MONO_PATH(), 17)
-    alto_linea = 28
-    ancho_lienzo = 996
-    alto_lienzo = max(1480, len(lineas) * alto_linea + 40)
-    img = Image.new("RGB", (ancho_lienzo, alto_lienzo), "#101522")
-    dib = ImageDraw.Draw(img)
-    lexer = PythonLexer()
-    for idx, linea in enumerate(lineas):
-        py = 16 + idx * alto_linea
-        dib.text((10, py), f"{idx + 1:03d}", fill="#64748B", font=fuente)
-        px = 64
-        for tipo, texto in lex(linea, lexer):
-            texto_limpio = texto.rstrip("\n")
-            if not texto_limpio:
-                continue
-            dib.text((px, py), texto_limpio, fill=_color_token(tipo), font=fuente)
-            px += int(dib.textlength(texto_limpio, font=fuente))
-    return np.asarray(img), len(lineas)
-
-
 def FONDO_MONO_PATH() -> str:
     """Devuelve la ruta verificada de la fuente monoespaciada del sistema.
 
@@ -172,6 +159,53 @@ def FONDO_MONO_PATH() -> str:
         Ruta absoluta al archivo DejaVuSansMono.ttf.
     """
     return FUENTE_MONO
+
+
+@lru_cache(maxsize=1)
+def extraer_fragmento_codigo() -> list[tuple[int, str]]:
+    """Extrae 4 líneas reales consecutivas del balance de masa en simulacion.py.
+
+    Devuelve:
+        Lista de tuplas (numero_linea, codigo_sin_sangria_extra).
+    """
+    lineas = RUTA_CODIGO.read_text(encoding="utf-8").splitlines()
+    inicio = next(
+        (idx for idx, lin in enumerate(lineas) if "conc = estado[0]" in lin),
+        None,
+    )
+    if inicio is None:
+        raise RuntimeError("No se encontró el bloque del modelo en simulacion.py")
+    bloque = lineas[inicio : inicio + 4]
+    sangria = min(len(l) - len(l.lstrip(" ")) for l in bloque if l.strip())
+    return [(inicio + k + 1, l[sangria:]) for k, l in enumerate(bloque)]
+
+
+@lru_cache(maxsize=1)
+def construir_tarjeta_codigo() -> np.ndarray:
+    """Pre-renderiza el fragmento fijo de código real con letra grande para 20-24 s.
+
+    Devuelve:
+        Arreglo RGB uint8 de forma (216, 940, 3) listo para dibujar en el núcleo.
+    """
+    fragmento = extraer_fragmento_codigo()
+    fuente = ImageFont.truetype(FONDO_MONO_PATH(), 26)
+    fuente_num = ImageFont.truetype(FONDO_MONO_PATH(), 21)
+    ancho_img, alto_img = 940, 216
+    img = Image.new("RGB", (ancho_img, alto_img), "#0E1424")
+    dib = ImageDraw.Draw(img)
+    lexer = PythonLexer()
+    alto_linea = 48
+    for idx, (num_linea, linea) in enumerate(fragmento):
+        py = 14 + idx * alto_linea
+        dib.text((12, py + 4), f"{num_linea:3d}", fill="#64748B", font=fuente_num)
+        px = 76
+        for tipo, texto in lex(linea, lexer):
+            limpio = texto.rstrip("\n")
+            if not limpio:
+                continue
+            dib.text((px, py), limpio, fill=_color_token(tipo), font=fuente)
+            px += int(dib.textlength(limpio, font=fuente))
+    return np.asarray(img)
 
 
 def crear_figura_base() -> tuple[Figure, FigureCanvasAgg, object]:
@@ -190,171 +224,153 @@ def crear_figura_base() -> tuple[Figure, FigureCanvasAgg, object]:
     return fig, canvas, ax
 
 
-def dibujar_marco_marca(ax, nota_pie: str) -> None:
-    """Dibuja la pastilla superior fija con logo v2 y el pie 'Simulado con Python'.
+def dibujar_marco_marca(ax, texto_contexto: str, con_reloj: bool = False) -> None:
+    """Dibuja la cabecera fija con logo v2 y la pastilla 'Simulado con Python' debajo.
 
     Parámetros:
         ax: Ejes de Matplotlib de la figura 1080x1920.
-        nota_pie: Texto informativo secundario alineado a la derecha del pie.
+        texto_contexto: Texto de la pastilla derecha (reloj o resumen del veredicto).
+        con_reloj: Si es True dibuja icono de luna creciente junto al texto derecho.
     """
-    ax.add_patch(Rectangle((0, 0), ANCHO, 10, facecolor=VINO, edgecolor="none"))
+    ax.add_patch(Rectangle((0, 0), ANCHO, 8, facecolor=VINO, edgecolor="none"))
     ax.add_patch(
         FancyBboxPatch(
-            (28, 22),
+            (28, 16),
             1024,
-            188,
-            boxstyle="round,pad=0,rounding_size=26",
+            108,
+            boxstyle="round,pad=0,rounding_size=22",
             facecolor="#13192A",
             edgecolor=ORO,
-            linewidth=2.2,
-        )
-    )
-    logo = cargar_logo()
-    ax.imshow(logo, extent=(48, 184, 184, 48), origin="upper", zorder=5)
-    ax.text(208, 56, "REOX LAB", color=ORO, fontsize=20, fontweight="bold", va="center")
-    ax.text(
-        208,
-        112,
-        "¿Duermes con una espiral\nantimosquitos encendida?",
-        color=BLANCO,
-        fontsize=28,
-        fontweight="bold",
-        va="center",
-        linespacing=1.18,
-    )
-    ax.text(
-        208,
-        179,
-        "Ventana cerrada vs ventana abierta",
-        color=GRIS,
-        fontsize=19,
-        va="center",
-    )
-    ax.text(38, 1878, "Simulado con Python", color=GRIS, fontsize=20, va="center")
-    ax.text(1042, 1878, nota_pie, color="#7F8EA6", fontsize=17, ha="right", va="center")
-
-
-def dibujar_escena_codigo(ax, t_video: float) -> None:
-    """Dibuja el segmento 0-12 s con desplazamiento completo de simulacion.py.
-
-    Parámetros:
-        ax: Ejes de Matplotlib donde dibujar el panel de código.
-        t_video: Tiempo actual del vídeo en segundos dentro de [0, 12).
-    """
-    dibujar_marco_marca(ax, "Código fuente completo · simulacion.py")
-    ax.add_patch(
-        FancyBboxPatch(
-            (28, 230),
-            1024,
-            1575,
-            boxstyle="round,pad=0,rounding_size=22",
-            facecolor="#101522",
-            edgecolor=BORDE,
             linewidth=2.0,
         )
     )
-    ax.add_patch(
-        FancyBboxPatch(
-            (28, 230),
-            1024,
-            64,
-            boxstyle="round,pad=0,rounding_size=22",
-            facecolor="#192238",
-            edgecolor=BORDE,
-            linewidth=1.5,
-        )
-    )
-    ax.text(56, 262, "simulacion.py", color=ORO, fontsize=20, fontweight="bold", va="center")
+    logo = cargar_logo()
+    ax.imshow(logo, extent=(40, 128, 114, 26), origin="upper", zorder=5)
+    ax.text(146, 38, "REOX LAB", color=ORO, fontsize=17, fontweight="bold", va="center")
     ax.text(
-        1024,
-        262,
-        "Balance de masa: dC/dt = S/V − λ·C",
-        color=GRIS,
-        fontsize=17,
-        ha="right",
+        146,
+        70,
+        "¿Duermes con una espiral antimosquitos encendida?",
+        color=BLANCO,
+        fontsize=20,
+        fontweight="bold",
         va="center",
     )
-    lienzo, total_lineas = construir_lienzo_codigo()
-    alto_ventana = 1448
-    desplaz_max = max(0, lienzo.shape[0] - alto_ventana)
-    avance = float(np.clip((t_video - 0.55) / 10.85, 0.0, 1.0))
-    y0 = int(round(avance * desplaz_max))
-    recorte = lienzo[y0 : y0 + alto_ventana, :, :]
-    ax.imshow(recorte, extent=(42, 1038, 304 + alto_ventana, 304), origin="upper", zorder=4)
-
-    # Barra de progreso de lectura del código fuente.
-    ax.add_patch(
-        FancyBboxPatch(
-            (38, 1824),
-            1004,
-            12,
-            boxstyle="round,pad=0,rounding_size=6",
-            facecolor="#1E293B",
-            edgecolor="none",
-        )
+    ax.text(
+        146,
+        103,
+        "Ventana cerrada vs ventana abierta",
+        color=GRIS,
+        fontsize=15.5,
+        va="center",
     )
-    ancho_prog = max(12.0, 1004.0 * float(np.clip(t_video / 12.0, 0.0, 1.0)))
+
+    # Pastilla obligatoria 'Simulado con Python' bajo la cabecera (y = 136..184).
     ax.add_patch(
         FancyBboxPatch(
-            (38, 1824),
-            ancho_prog,
-            12,
-            boxstyle="round,pad=0,rounding_size=6",
-            facecolor=ORO,
-            edgecolor="none",
+            (28, 136),
+            328,
+            48,
+            boxstyle="round,pad=0,rounding_size=24",
+            facecolor="#161E32",
+            edgecolor=ORO,
+            linewidth=1.8,
         )
     )
     ax.text(
-        540,
-        1782,
-        f"Mostrando las {total_lineas} líneas reales del modelo físico",
-        color="#94A3B8",
-        fontsize=16,
+        192,
+        160,
+        "Simulado con Python",
+        color=BLANCO,
+        fontsize=15.5,
+        fontweight="bold",
         ha="center",
         va="center",
     )
 
+    # Pastilla derecha de contexto en la misma banda bajo la cabecera.
+    ax.add_patch(
+        FancyBboxPatch(
+            (372, 136),
+            680,
+            48,
+            boxstyle="round,pad=0,rounding_size=24",
+            facecolor=PANEL,
+            edgecolor=BORDE,
+            linewidth=1.6,
+        )
+    )
+    if con_reloj:
+        ax.add_patch(Circle((406, 160), radius=12, facecolor="#FDE68A"))
+        ax.add_patch(Circle((412, 156), radius=10, facecolor=PANEL))
+        ax.text(
+            434,
+            160,
+            texto_contexto,
+            color=BLANCO,
+            fontsize=16,
+            fontweight="bold",
+            va="center",
+        )
+    else:
+        ax.text(
+            712,
+            160,
+            texto_contexto,
+            color=GRIS,
+            fontsize=15.5,
+            fontweight="bold",
+            ha="center",
+            va="center",
+        )
+
 
 def precomputar_particulas(
-    res: ResultadoNoche, n_fotogramas: int = 900, max_particulas: int = 650
+    res: ResultadoNoche,
+    n_fotogramas: int = FOTOGRAMAS_SIM,
+    max_particulas: int = 650,
+    pluma_inicial: int = 24,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Genera trayectorias deterministas de partículas de humo para ambos paneles.
 
     Parámetros:
         res: Resultados de la simulación nocturna de 8 horas.
-        n_fotogramas: Fotogramas del tramo de simulación (30 s * 30 fps = 900).
+        n_fotogramas: Fotogramas del tramo de simulación (36 s * 30 fps = 1080).
         max_particulas: Tope de partículas visibles al máximo de concentración.
+        pluma_inicial: Cantidad mínima de partículas visibles desde el fotograma 0.
 
     Devuelve:
         Tupla (pos_cerrada, n_cerrada, pos_abierta, n_abierta) con arreglos
         de coordenadas (n_fotogramas, max_particulas, 2) en píxeles de panel
-        [0..1024] x [0..592] y conteos activos proporcionales a C(t).
+        [0..1024] x [0..584] y conteos activos proporcionales a C(t).
 
     Notas:
-        Las partículas nacen en la espiral (x=808, y=492). En el cuarto cerrado
-        suben, llenan techo/derecha/izquierda y recirculan bajo la cama; en el
-        abierto escapan hacia la ventana izquierda manteniendo densidad baja.
+        Las primeras partículas ya nacen en penacho ascendente sobre la espiral
+        en k = 0 para que el primer fotograma muestre movimiento real inmediato.
     """
     rng = np.random.default_rng(20261207)
-    t_vid_sim = np.linspace(0.0, 30.0, n_fotogramas)
-    t_horas = 8.0 * np.clip((t_vid_sim - 1.0) / 28.0, 0.0, 1.0)
+    t_vid_sim = np.linspace(0.0, DURACION_SIM_VIDEO_S, n_fotogramas, endpoint=False)
+    t_horas = np.array([tiempo_simulado_h(tv) for tv in t_vid_sim], dtype=np.float64)
     c_cer_t = np.interp(t_horas, res.t_h, res.c_cerrada)
     c_abi_t = np.interp(t_horas, res.t_h, res.c_abierta)
     c_max = float(np.max(res.c_cerrada))
 
-    n_cer = np.round(max_particulas * (c_cer_t / c_max)).astype(int)
-    n_abi = np.round(max_particulas * (c_abi_t / c_max)).astype(int)
+    n_cer = np.maximum(pluma_inicial, np.round(max_particulas * (c_cer_t / c_max)).astype(int))
+    n_abi = np.maximum(pluma_inicial, np.round(max_particulas * (c_abi_t / c_max)).astype(int))
 
     pos_cer = np.zeros((n_fotogramas, max_particulas, 2), dtype=np.float32)
     pos_abi = np.zeros((n_fotogramas, max_particulas, 2), dtype=np.float32)
 
-    # Inicialización de partículas con edades escalonadas desde la espiral.
     xy_c = np.column_stack(
         [
-            rng.normal(808.0, 18.0, max_particulas),
-            rng.uniform(470.0, 505.0, max_particulas),
+            rng.normal(808.0, 14.0, max_particulas),
+            rng.uniform(470.0, 502.0, max_particulas),
         ]
     )
+    # Escalonamos las primeras partículas como penacho ascendente desde t = 0.
+    xy_c[:pluma_inicial, 0] = rng.normal(808.0, 14.0, pluma_inicial)
+    xy_c[:pluma_inicial, 1] = np.linspace(432.0, 496.0, pluma_inicial)
+
     vel_c = np.column_stack(
         [
             rng.normal(-0.8, 1.8, max_particulas),
@@ -374,8 +390,6 @@ def precomputar_particulas(
 
     for k in range(n_fotogramas):
         frac_c = float(c_cer_t[k] / c_max)
-        # Flujo convectivo en habitación cerrada: sube por la derecha, cruza
-        # por arriba, desciende por la izquierda y también se cuela bajo la cama.
         en_suelo = xy_c[:, 1] > 418.0
         remolino_x = np.where(
             en_suelo,
@@ -386,7 +400,6 @@ def precomputar_particulas(
         xy_c[:, 0] += vel_c[:, 0] * 0.55 + remolino_x
         xy_c[:, 1] += vel_c[:, 1] * 0.42 + remolino_y + 0.6 * np.cos(0.07 * k + fase_c)
 
-        # Rebote suave dentro del dormitorio cerrado (incluye zona bajo la cama).
         fuera_izq = xy_c[:, 0] < 48.0
         fuera_der = xy_c[:, 0] > 975.0
         vel_c[fuera_izq | fuera_der, 0] *= -0.85
@@ -397,7 +410,6 @@ def precomputar_particulas(
         vel_c[fuera_arr | fuera_aba, 1] *= -0.75
         xy_c[:, 1] = np.clip(xy_c[:, 1], 58.0, 466.0)
 
-        # Renovación continua de una fracción pequeña en el origen de la espiral.
         reemplazo = (k + np.arange(max_particulas)) % 130 == 0
         xy_c[reemplazo, 0] = rng.normal(808.0, 12.0, np.sum(reemplazo))
         xy_c[reemplazo, 1] = rng.normal(492.0, 6.0, np.sum(reemplazo))
@@ -405,7 +417,6 @@ def precomputar_particulas(
         vel_c[reemplazo, 1] = rng.uniform(-4.4, -1.3, np.sum(reemplazo))
         pos_cer[k] = xy_c
 
-        # Flujo con ventana abierta: penacho bajo que deriva hacia la ventana.
         xy_a[:, 0] += vel_a[:, 0] * 0.85 + 0.8 * np.sin(0.11 * k + fase_a)
         xy_a[:, 1] += vel_a[:, 1] * 0.25 + 0.4 * np.cos(0.09 * k + fase_a)
         salidas = (xy_a[:, 0] < 95.0) | (xy_a[:, 1] < 300.0) | (xy_a[:, 1] > 515.0)
@@ -429,33 +440,24 @@ def calcular_campo_humo(
         c_norm: Concentración normalizada C(t) / C_cerrada_max en [0, 1].
         abierta: True para ventana abierta, False para ventana cerrada.
         rejilla_x: Malla 2D de coordenadas horizontales locales [0..1024].
-        rejilla_y: Malla 2D de coordenadas verticales locales [0..592].
+        rejilla_y: Malla 2D de coordenadas verticales locales [0..584].
 
     Devuelve:
         Arreglo RGBA float32 de forma (H, W, 4) para componer sobre el cuarto.
-
-    Notas:
-        En la habitación cerrada, a medida que c_norm crece, la nube sube por
-        la derecha, cubre la mitad derecha, llena el cuarto y se acumula bajo
-        la cama. En la abierta permanece tenue y baja en la esquina derecha.
     """
     h, w = rejilla_x.shape
     campo = np.zeros((h, w, 4), dtype=np.float32)
-    if c_norm <= 0.002:
-        return campo
 
-    # Foco 1: penacho ascendente sobre la espiral (abajo derecha).
     g1 = np.exp(-((rejilla_x - 805.0) ** 2 / (2 * 95.0**2) + (rejilla_y - 430.0) ** 2 / (2 * 95.0**2)))
+    c_ef = max(0.015, c_norm)
 
     if abierta:
-        # Nube baja y tenue junto al suelo a la derecha + leve estela hacia ventana.
         g2 = 0.45 * np.exp(
             -((rejilla_x - 620.0) ** 2 / (2 * 180.0**2) + (rejilla_y - 445.0) ** 2 / (2 * 85.0**2))
         )
-        densidad = np.clip((0.75 * g1 + g2) * min(1.0, c_norm * 2.1), 0.0, 1.0)
+        densidad = np.clip((0.75 * g1 + g2) * min(1.0, c_ef * 2.1), 0.0, 1.0)
         alpha = 0.24 * densidad
     else:
-        # Expansión progresiva: mitad derecha -> techo/cama -> cuarto + bajo cama.
         g_der = np.exp(
             -((rejilla_x - 750.0) ** 2 / (2 * 195.0**2) + (rejilla_y - 270.0) ** 2 / (2 * 180.0**2))
         )
@@ -465,10 +467,10 @@ def calcular_campo_humo(
         g_bajo_cama = np.exp(
             -((rejilla_x - 530.0) ** 2 / (2 * 230.0**2) + (rejilla_y - 475.0) ** 2 / (2 * 52.0**2))
         )
-        p_der = np.clip(c_norm * 1.6, 0.0, 1.0)
-        p_izq = np.clip((c_norm - 0.18) / 0.82, 0.0, 1.0)
+        p_der = np.clip(c_ef * 1.6, 0.0, 1.0)
+        p_izq = np.clip((c_ef - 0.18) / 0.82, 0.0, 1.0)
         densidad = np.clip(
-            0.65 * g1 * min(1.0, c_norm * 2.5)
+            0.65 * g1 * min(1.0, c_ef * 2.5)
             + 0.78 * g_der * p_der
             + 0.82 * g_izq * p_izq
             + 0.72 * g_bajo_cama * p_izq,
@@ -500,10 +502,8 @@ def dibujar_espiral_y_brasa(
     r = np.linspace(4.0, 29.0, 180)
     xs = ox + r * np.cos(theta)
     ys = oy + 0.42 * r * np.sin(theta)
-    # Soporte metálico mínimo bajo la espiral.
     ax.plot([ox - 8, ox + 8], [oy + 6, oy + 6], color="#94A3B8", lw=3.0, zorder=8)
 
-    # Tramo sin quemar (verde) y punta encendida (naranja brillante).
     idx_brasa = int(np.clip((1.0 - 0.65 * fraccion_quemada) * (len(theta) - 1), 15, len(theta) - 1))
     ax.plot(xs[: idx_brasa + 1], ys[: idx_brasa + 1], color="#39A958", lw=4.2, solid_capstyle="round", zorder=9)
     ax.plot(xs[idx_brasa:], ys[idx_brasa:], color="#475569", lw=2.0, linestyle=":", zorder=8)
@@ -551,6 +551,7 @@ def dibujar_panel_dormitorio(
     t_video: float,
     rejilla_x: np.ndarray,
     rejilla_y: np.ndarray,
+    resaltar_ventana: bool = False,
 ) -> None:
     """Dibuja uno de los dos dormitorios nocturnos apilados y su humo físico.
 
@@ -567,6 +568,7 @@ def dibujar_panel_dormitorio(
         t_video: Tiempo actual del vídeo en segundos.
         rejilla_x: Malla local X para calcular el campo difuso de humo.
         rejilla_y: Malla local Y para calcular el campo difuso de humo.
+        resaltar_ventana: Destaca el marco de la ventana en fase de referencia.
     """
     x0, w, h = 28.0, 1024.0, 584.0
 
@@ -578,7 +580,6 @@ def dibujar_panel_dormitorio(
         """Convierte coordenada local Y de panel a Y global."""
         return y_top + v
 
-    # Fondo pared nocturna y suelo del dormitorio.
     ax.add_patch(
         FancyBboxPatch(
             (x0, y_top),
@@ -594,16 +595,26 @@ def dibujar_panel_dormitorio(
     ax.add_patch(Rectangle((x0 + 4, py(478)), w - 8, 102, facecolor=SUELO, zorder=2))
     ax.add_patch(Rectangle((x0 + 4, py(470)), w - 8, 9, facecolor=MADERA_OSC, zorder=2))
 
-    # Ventana izquierda con luna creciente y estrellas.
-    ax.add_patch(Rectangle((px(34), py(118)), 108, 246, facecolor="#050914", edgecolor="#3B496B", lw=3, zorder=3))
+    borde_ventana = (VERDE if abierta else ROJO) if resaltar_ventana else "#3B496B"
+    grosor_ventana = 4.2 if resaltar_ventana else 3.0
+    ax.add_patch(
+        Rectangle(
+            (px(34), py(118)),
+            108,
+            246,
+            facecolor="#050914",
+            edgecolor=borde_ventana,
+            lw=grosor_ventana,
+            zorder=3,
+        )
+    )
     for sx, sy in ((54, 152), (118, 175), (68, 248), (116, 305)):
         ax.add_patch(Circle((px(sx), py(sy)), radius=1.8, facecolor="#E2E8F0", alpha=0.8, zorder=3))
-    # Luna creciente (círculo crema recortado por disco oscuro desplazado).
+
     ax.add_patch(Circle((px(84), py(184)), radius=17, facecolor="#FDE68A", zorder=3))
     ax.add_patch(Circle((px(92), py(179)), radius=15, facecolor="#050914", zorder=3))
 
     if abierta:
-        # Hoja de ventana batiente abierta en perspectiva hacia la izquierda.
         hoja = Polygon(
             [(px(34), py(118)), (px(-8), py(144)), (px(-8), py(338)), (px(34), py(364))],
             facecolor="#1E293B",
@@ -613,7 +624,6 @@ def dibujar_panel_dormitorio(
             zorder=4,
         )
         ax.add_patch(hoja)
-        # 4 flechitas grises de salida de aire animado por la ventana abierta.
         pulso = 5.0 * np.sin(2.5 * t_video)
         for fy in (158, 212, 266, 320):
             ax_start = px(128 - pulso)
@@ -626,12 +636,11 @@ def dibujar_panel_dormitorio(
                 zorder=12,
             )
     else:
-        # Vidrio cerrado y travesaños de la ventana.
         ax.plot([px(34), px(142)], [py(241), py(241)], color="#3B496B", lw=2.5, zorder=4)
         ax.plot([px(88), px(88)], [py(118), py(364)], color="#3B496B", lw=2.5, zorder=4)
         ax.plot([px(48), px(72)], [py(268), py(328)], color="#94A3B8", lw=1.4, alpha=0.28, zorder=4)
 
-    # Mesilla marrón a la izquierda y lamparita de pantalla blanca apagada.
+    # Mesilla marrón y lamparita apagada.
     ax.add_patch(Rectangle((px(174), py(366)), 88, 104, facecolor=MADERA, edgecolor=MADERA_OSC, lw=2, zorder=3))
     ax.add_patch(Rectangle((px(184), py(376)), 68, 34, facecolor="#8B5833", edgecolor=MADERA_OSC, lw=1.2, zorder=3))
     ax.add_patch(Circle((px(218), py(393)), radius=3.5, facecolor=ORO, zorder=4))
@@ -646,18 +655,17 @@ def dibujar_panel_dormitorio(
     )
     ax.add_patch(pantalla)
 
-    # Puerta marrón cerrada a la derecha.
+    # Puerta cerrada a la derecha.
     ax.add_patch(Rectangle((px(864), py(138)), 122, 332, facecolor=MADERA_OSC, edgecolor="#3E2311", lw=2.5, zorder=3))
     ax.add_patch(Rectangle((px(880), py(158)), 90, 126, facecolor=MADERA, edgecolor="#3E2311", lw=1.5, zorder=3))
     ax.add_patch(Rectangle((px(880), py(304)), 90, 146, facecolor=MADERA, edgecolor="#3E2311", lw=1.5, zorder=3))
     ax.add_patch(Circle((px(878), py(302)), radius=5.5, facecolor=ORO, zorder=4))
 
-    # Cama horizontal centrada con hueco inferior visible para el humo.
+    # Cama horizontal centrada.
     ax.add_patch(Rectangle((px(292), py(280)), 22, 190, facecolor=MADERA, edgecolor=MADERA_OSC, lw=2, zorder=4))
     ax.add_patch(Rectangle((px(734), py(348)), 20, 122, facecolor=MADERA, edgecolor=MADERA_OSC, lw=2, zorder=4))
     ax.add_patch(Rectangle((px(292), py(394)), 462, 26, facecolor=MADERA, edgecolor=MADERA_OSC, lw=2, zorder=5))
 
-    # Almohada, sábanas blancas y manta azul.
     ax.add_patch(
         FancyBboxPatch(
             (px(316), py(346)),
@@ -684,7 +692,6 @@ def dibujar_panel_dormitorio(
         )
     )
 
-    # Durmiente boca arriba (cabeza izquierda, pelo oscuro, ojo cerrado y 'z').
     ax.add_patch(Circle((px(356), py(334)), radius=21, facecolor="#E8B89A", zorder=5))
     ax.add_patch(
         Arc((px(352), py(332)), 40, 38, angle=0, theta1=140, theta2=330, color="#1C1917", lw=9, zorder=6)
@@ -693,7 +700,6 @@ def dibujar_panel_dormitorio(
     dy_z = 6.0 * np.sin(2.0 * t_video)
     ax.text(px(382), py(298 + dy_z), "z", color="#CBD5E1", fontsize=19, fontstyle="italic", fontweight="bold", zorder=6)
 
-    # Campo difuso de humo y nube de partículas acoplada a C(t).
     c_norm = float(np.clip(conc_ug_m3 / c_max_ref, 0.0, 1.0))
     campo = calcular_campo_humo(c_norm, abierta, rejilla_x, rejilla_y)
     ax.imshow(campo, extent=(x0 + 6, x0 + w - 6, y_top + h - 6, y_top + 6), origin="upper", zorder=11)
@@ -710,7 +716,6 @@ def dibujar_panel_dormitorio(
             zorder=12,
         )
 
-    # Etiqueta negra 'Respirado' sobre la cabeza del durmiente (mismas unidades).
     ax.add_patch(
         FancyBboxPatch(
             (px(261), py(214)),
@@ -735,16 +740,14 @@ def dibujar_panel_dormitorio(
         zorder=21,
     )
 
-    # Espiral verde plana en el suelo (abajo derecha) + brasa.
     dibujar_espiral_y_brasa(
         ax,
         px(808),
         py(502),
         fraccion_noche,
-        resaltar=(12.0 <= t_video <= 15.6),
+        resaltar=(10.0 <= t_video <= 15.0),
     )
 
-    # Píldora de estado (roja/verde) y lectura numérica de PM2.5 en el cuarto.
     etiqueta = "VENTANA CERRADA" if not abierta else "VENTANA ABIERTA"
     tasa_txt = "λ = 0,05 h⁻¹" if not abierta else "λ = 1,00 h⁻¹"
     ax.add_patch(
@@ -786,6 +789,139 @@ def dibujar_panel_dormitorio(
     )
 
 
+def dibujar_banda_escena(
+    ax,
+    t_video: float,
+    cig_min: float,
+    cig_max: float,
+    cociente_txt: str,
+) -> None:
+    """Dibuja la banda superior narrativa según la etapa del esqueleto maestro.
+
+    Parámetros:
+        ax: Ejes globales de Matplotlib.
+        t_video: Instante actual del vídeo en [0, 36).
+        cig_min: Cota inferior de cigarrillos equivalentes acumulados.
+        cig_max: Cota superior de cigarrillos equivalentes acumulados.
+        cociente_txt: Cadena formateada del cociente en vivo (ej. '6,21×').
+    """
+    if t_video < 3.0:
+        borde = ORO
+        color_txt = ORO
+        mensaje = "Misma espiral, mismo cuarto · humo PM₂.₅ desde el inicio"
+    elif t_video < 6.5:
+        borde = ORO
+        color_txt = BLANCO
+        mensaje = "Dos dormitorios idénticos · Concentración inicial: 0 µg/m³"
+    elif t_video < 10.0:
+        borde = ORO
+        color_txt = BLANCO
+        mensaje = "Solo cambia la ventana (cerrada vs abierta) · Noche: 8,0 h"
+    elif t_video < 20.0:
+        borde = BORDE
+        color_txt = ORO
+        mensaje = f"La noche avanza · Humo emitido ≈ {int(round(cig_min))}–{int(round(cig_max))} cigarrillos"
+    elif t_video < 24.0:
+        borde = ORO
+        color_txt = ORO
+        mensaje = "Núcleo del modelo · Balance de masa: dC/dt = S/V − λ·C"
+    elif t_video < 30.0:
+        borde = VERDE
+        color_txt = BLANCO
+        mensaje = "Ventana abierta se estabiliza cerca de C∞ = 2 000 µg/m³"
+    else:
+        borde = ROJO
+        color_txt = ORO
+        mensaje = f"Cerrada sigue subiendo casi lineal · Divergen: {cociente_txt}"
+
+    ax.add_patch(
+        FancyBboxPatch(
+            (28, 196),
+            1024,
+            68,
+            boxstyle="round,pad=0,rounding_size=18",
+            facecolor=PANEL,
+            edgecolor=borde,
+            lw=1.9,
+        )
+    )
+    ax.text(
+        540,
+        230,
+        mensaje,
+        color=color_txt,
+        fontsize=19.5,
+        fontweight="bold",
+        ha="center",
+        va="center",
+    )
+
+
+def dibujar_nucleo_tecnico(ax) -> None:
+    """Superpone la tarjeta fija de código real (20-24 s) sobre la simulación.
+
+    Parámetros:
+        ax: Ejes de Matplotlib de la figura 1080x1920.
+    """
+    ax.add_patch(
+        FancyBboxPatch(
+            (44, 672),
+            992,
+            396,
+            boxstyle="round,pad=0,rounding_size=24",
+            facecolor="#0B101E",
+            edgecolor=ORO,
+            linewidth=2.8,
+            alpha=0.985,
+            zorder=30,
+        )
+    )
+    ax.add_patch(
+        FancyBboxPatch(
+            (44, 672),
+            992,
+            66,
+            boxstyle="round,pad=0,rounding_size=24",
+            facecolor="#17213B",
+            edgecolor=ORO,
+            linewidth=1.6,
+            zorder=31,
+        )
+    )
+    ax.text(
+        74,
+        705,
+        "simulacion.py  ·  Modelo real (solve_ivp RK45)",
+        color=ORO,
+        fontsize=19,
+        fontweight="bold",
+        va="center",
+        zorder=32,
+    )
+    ax.text(
+        1006,
+        705,
+        "4 líneas clave",
+        color=GRIS,
+        fontsize=16,
+        ha="right",
+        va="center",
+        zorder=32,
+    )
+    tarjeta = construir_tarjeta_codigo()
+    ax.imshow(tarjeta, extent=(70, 1010, 976, 760), origin="upper", zorder=32)
+    ax.text(
+        540,
+        1026,
+        "tasa_fuente = S/V = 2 000 µg/(m³·h)  ·  código completo en el repo",
+        color=GRIS,
+        fontsize=16,
+        ha="center",
+        va="center",
+        zorder=32,
+    )
+
+
 def dibujar_escena_simulacion(
     ax,
     t_video: float,
@@ -795,21 +931,19 @@ def dibujar_escena_simulacion(
     rejilla_x: np.ndarray,
     rejilla_y: np.ndarray,
 ) -> None:
-    """Dibuja el segmento 12-42 s con ambos dormitorios, reloj, barras y dosis.
+    """Dibuja las fases 1 a 5 (0-36 s): dormitorios, barras, núcleo técnico y contraste.
 
     Parámetros:
         ax: Ejes de Matplotlib de la figura 1080x1920.
-        t_video: Tiempo actual del vídeo en [12, 42).
+        t_video: Tiempo actual del vídeo en [0, 36).
         p: Parámetros físicos de la habitación.
         res: Series temporales completas de la noche.
         particulas: Tupla precomputada de trayectorias y conteos por fotograma.
         rejilla_x: Malla local X para el campo difuso de humo.
         rejilla_y: Malla local Y para el campo difuso de humo.
     """
-    dibujar_marco_marca(ax, "V = 30 m³ · S = 60 mg/h · Q = 0,36 m³/h")
-
-    idx_sim = int(np.clip(round((t_video - 12.0) * FPS), 0, 899))
-    t_sim = float(8.0 * np.clip((t_video - 13.0) / 28.0, 0.0, 1.0))
+    idx_sim = int(np.clip(round(t_video * FPS), 0, FOTOGRAMAS_SIM - 1))
+    t_sim = tiempo_simulado_h(t_video)
     frac_noche = t_sim / p.duracion_h
     c_cer = float(np.interp(t_sim, res.t_h, res.c_cerrada))
     c_abi = float(np.interp(t_sim, res.t_h, res.c_abierta))
@@ -817,57 +951,20 @@ def dibujar_escena_simulacion(
     d_abi = float(np.interp(t_sim, res.t_h, res.d_abierta))
     c_max_ref = float(np.max(res.c_cerrada))
     cig_min, cig_max = equivalencia_cigarrillos(t_sim, p)
+    cociente_txt = f"{formatear_decimal(c_cer / c_abi, 2)}×" if c_abi > 80.0 else "1,00×"
 
-    # Franja superior de reloj simulado y equivalencia en cigarrillos.
-    ax.add_patch(
-        FancyBboxPatch(
-            (28, 224),
-            378,
-            76,
-            boxstyle="round,pad=0,rounding_size=18",
-            facecolor=PANEL,
-            edgecolor=BORDE,
-            lw=1.8,
-        )
+    dibujar_marco_marca(
+        ax,
+        f"{formatear_reloj(t_sim)} h   ·   Noche: {formatear_decimal(t_sim, 1)} / 8,0 h",
+        con_reloj=True,
     )
-    ax.add_patch(Circle((64, 260), radius=14, facecolor="#FDE68A"))
-    ax.add_patch(Circle((71, 256), radius=12, facecolor=PANEL))
-    ax.text(94, 252, f"{formatear_reloj(t_sim)} h", color=BLANCO, fontsize=24, fontweight="bold", va="center")
-    ax.text(94, 282, f"Noche: {formatear_decimal(t_sim, 1)} / 8,0 h", color=GRIS, fontsize=14, va="center")
-
-    ax.add_patch(
-        FancyBboxPatch(
-            (422, 224),
-            630,
-            76,
-            boxstyle="round,pad=0,rounding_size=18",
-            facecolor=PANEL,
-            edgecolor=BORDE,
-            lw=1.8,
-        )
-    )
-    ax.text(
-        446,
-        252,
-        f"Humo emitido ≈ {int(round(cig_min))}–{int(round(cig_max))} cigarrillos",
-        color=ORO,
-        fontsize=20,
-        fontweight="bold",
-        va="center",
-    )
-    ax.text(
-        446,
-        282,
-        "1 espiral = 75–137 cigarrillos (Liu et al., 2003)",
-        color=GRIS,
-        fontsize=13.5,
-        va="center",
-    )
+    dibujar_banda_escena(ax, t_video, cig_min, cig_max, cociente_txt)
 
     pos_cer, n_cer, pos_abi, n_abi = particulas
+    resaltar_win = 6.5 <= t_video < 10.0
     dibujar_panel_dormitorio(
         ax,
-        312.0,
+        278.0,
         False,
         c_cer,
         d_cer,
@@ -878,10 +975,11 @@ def dibujar_escena_simulacion(
         t_video,
         rejilla_x,
         rejilla_y,
+        resaltar_ventana=resaltar_win,
     )
     dibujar_panel_dormitorio(
         ax,
-        908.0,
+        878.0,
         True,
         c_abi,
         d_abi,
@@ -892,26 +990,29 @@ def dibujar_escena_simulacion(
         t_video,
         rejilla_x,
         rejilla_y,
+        resaltar_ventana=resaltar_win,
     )
 
-    # Panel inferior de barras comparativas rojo/verde y cociente en vivo.
+    if 20.0 <= t_video < 24.0:
+        dibujar_nucleo_tecnico(ax)
+
+    # Panel inferior de barras comparativas (misma escala) y cociente en vivo.
     ax.add_patch(
         FancyBboxPatch(
-            (28, 1506),
+            (28, 1476),
             1024,
-            340,
+            344,
             boxstyle="round,pad=0,rounding_size=22",
             facecolor=PANEL,
             edgecolor=BORDE,
             lw=2.0,
         )
     )
-    ax.text(56, 1546, "CONCENTRACIÓN EN EL CUARTO (PM₂.₅)", color=ORO, fontsize=18, fontweight="bold", va="center")
+    ax.text(56, 1516, "CONCENTRACIÓN EN EL CUARTO (PM₂.₅)", color=ORO, fontsize=18, fontweight="bold", va="center")
 
-    cociente_txt = f"{formatear_decimal(c_cer / c_abi, 2)}×" if c_abi > 80.0 else "—"
     ax.add_patch(
         FancyBboxPatch(
-            (846, 1524),
+            (846, 1494),
             182,
             56,
             boxstyle="round,pad=0,rounding_size=14",
@@ -920,20 +1021,21 @@ def dibujar_escena_simulacion(
             lw=1.6,
         )
     )
-    ax.text(937, 1542, "Cociente", color=GRIS, fontsize=13, ha="center", va="center")
-    ax.text(937, 1565, cociente_txt, color=ORO, fontsize=20, fontweight="bold", ha="center", va="center")
+    ax.text(937, 1512, "Cociente", color=GRIS, fontsize=13, ha="center", va="center")
+    ax.text(937, 1535, cociente_txt, color=ORO, fontsize=20, fontweight="bold", ha="center", va="center")
 
     escala_max = 14000.0
     ancho_barra_max = 650.0
-    for fila_y, nombre, valor, dosis, color in (
-        (1624, "Ventana cerrada", c_cer, d_cer, ROJO),
-        (1736, "Ventana abierta", c_abi, d_abi, VERDE),
+    x_eq = 56.0 + ancho_barra_max * (res.c_inf_abierta / escala_max)
+    for fila_y, nombre, valor, dosis, color, es_abierta in (
+        (1596, "Ventana cerrada", c_cer, d_cer, ROJO, False),
+        (1714, "Ventana abierta", c_abi, d_abi, VERDE, True),
     ):
         ax.text(56, fila_y - 22, nombre, color=BLANCO, fontsize=17, fontweight="bold", va="center")
         ax.text(
             1024,
             fila_y - 22,
-            f"Dosis respirada: {formatear_entero(dosis)} µg",
+            f"Dosis: {formatear_entero(dosis)} µg ({formatear_decimal(dosis / 1000.0, 2)} mg)",
             color=GRIS,
             fontsize=15,
             ha="right",
@@ -961,6 +1063,9 @@ def dibujar_escena_simulacion(
                     edgecolor="none",
                 )
             )
+        if es_abierta:
+            ax.plot([x_eq, x_eq], [fila_y - 6, fila_y + 44], color=ORO, lw=1.8, linestyle="--", zorder=15)
+            ax.text(x_eq + 8, fila_y + 54, "C∞ = 2 000", color=ORO, fontsize=12.5, fontweight="bold", va="center")
         ax.text(
             728,
             fila_y + 19,
@@ -972,41 +1077,46 @@ def dibujar_escena_simulacion(
         )
 
 
-def dibujar_escena_final(
-    ax, p: ParametrosHabitacion, resumen: dict[str, float]
+def dibujar_escena_veredicto(
+    ax, p: ParametrosHabitacion, res: ResultadoNoche, resumen: dict[str, float]
 ) -> None:
-    """Dibuja los últimos 3 s (42-45 s): números medidos y tarjeta de suscripción.
+    """Dibuja la escena 6 (36-42 s): veredicto completo separado de la tarjeta final.
 
     Parámetros:
         ax: Ejes de Matplotlib de la figura 1080x1920.
         p: Parámetros físicos de la simulación.
+        res: Series temporales medidas para trazar la curva C(t).
         resumen: Diccionario de métricas medidas devuelto por medir_resumen.
-
-    Notas:
-        La tarjeta de suscripción ('Ciencia y tecnología sin humo' + @reoxlab)
-        se renderiza exclusivamente en este segmento [42, 45] s.
     """
-    dibujar_marco_marca(ax, "Música CC0 1.0 · Liu et al., 2003")
+    dibujar_marco_marca(ax, "V = 30 m³  ·  S = 60 mg/h  ·  Q = 0,36 m³/h")
 
-    # Tarjeta superior: resultados medidos reales del modelo de caja.
     ax.add_patch(
         FancyBboxPatch(
-            (28, 232),
+            (28, 198),
             1024,
-            888,
+            1620,
             boxstyle="round,pad=0,rounding_size=26",
             facecolor=PANEL,
             edgecolor=BORDE,
             lw=2.2,
         )
     )
-    ax.text(540, 282, "Resultados medidos (noche de 8,0 h)", color=ORO, fontsize=25, fontweight="bold", ha="center", va="center")
     ax.text(
         540,
-        322,
-        f"Dormitorio V = {formatear_decimal(p.volumen_m3, 0)} m³  ·  Espiral S = 60 mg/h  ·  Respiración 6,0 L/min",
+        248,
+        "Resultados medidos tras 8,0 h de noche",
+        color=ORO,
+        fontsize=26,
+        fontweight="bold",
+        ha="center",
+        va="center",
+    )
+    ax.text(
+        540,
+        290,
+        "Balance de masa físico (caja única, 22:00 – 06:00)",
         color=GRIS,
-        fontsize=15.5,
+        fontsize=16,
         ha="center",
         va="center",
     )
@@ -1021,20 +1131,20 @@ def dibujar_escena_final(
     tarjetas = (
         (
             56,
-            364,
+            328,
             ROJO,
             "VENTANA CERRADA (λ = 0,05 h⁻¹)",
             f"{formatear_entero(c_cer)} µg/m³",
-            f"Dosis respirada: {formatear_entero(d_cer)} µg  ({formatear_decimal(d_cer / 1000.0, 2)} mg)",
+            f"Dosis: {formatear_entero(d_cer)} µg ({formatear_decimal(d_cer / 1000.0, 2)} mg)",
             "Sigue subiendo al amanecer",
         ),
         (
             552,
-            364,
+            328,
             VERDE,
             "VENTANA ABIERTA (λ = 1,00 h⁻¹)",
             f"{formatear_entero(c_abi)} µg/m³",
-            f"Dosis respirada: {formatear_entero(d_abi)} µg  ({formatear_decimal(d_abi / 1000.0, 2)} mg)",
+            f"Dosis: {formatear_entero(d_abi)} µg ({formatear_decimal(d_abi / 1000.0, 2)} mg)",
             f"Equilibrio C∞ = {formatear_entero(resumen['c_inf_abierta_ug_m3'])} µg/m³",
         ),
     )
@@ -1043,7 +1153,7 @@ def dibujar_escena_final(
             FancyBboxPatch(
                 (tx, ty),
                 472,
-                326,
+                316,
                 boxstyle="round,pad=0,rounding_size=22",
                 facecolor="#182034",
                 edgecolor=col,
@@ -1051,35 +1161,35 @@ def dibujar_escena_final(
             )
         )
         ax.text(tx + 236, ty + 44, tit, color=col, fontsize=16, fontweight="bold", ha="center", va="center")
-        ax.text(tx + 236, ty + 132, big, color=BLANCO, fontsize=34, fontweight="bold", ha="center", va="center")
-        ax.text(tx + 236, ty + 216, sub1, color=BLANCO, fontsize=15.5, ha="center", va="center")
-        ax.text(tx + 236, ty + 272, sub2, color=GRIS, fontsize=15, ha="center", va="center")
+        ax.text(tx + 236, ty + 128, big, color=BLANCO, fontsize=34, fontweight="bold", ha="center", va="center")
+        ax.text(tx + 236, ty + 208, sub1, color=BLANCO, fontsize=15.5, ha="center", va="center")
+        ax.text(tx + 236, ty + 264, sub2, color=GRIS, fontsize=15, ha="center", va="center")
 
-    # Banda destacada de cociente medido y equivalencia en cigarrillos.
+    # Banda destacada de cociente medido.
     ax.add_patch(
         FancyBboxPatch(
-            (56, 720),
+            (56, 668),
             968,
-            176,
+            168,
             boxstyle="round,pad=0,rounding_size=22",
             facecolor="#1E2538",
             edgecolor=ORO,
-            lw=2.0,
+            lw=2.2,
         )
     )
     ax.text(
         540,
-        772,
+        720,
         f"Cociente medido: {formatear_decimal(coc_c, 2)}× más concentración",
         color=ORO,
-        fontsize=28,
+        fontsize=25.5,
         fontweight="bold",
         ha="center",
         va="center",
     )
     ax.text(
         540,
-        838,
+        786,
         f"Dosis inhalada: {formatear_decimal(coc_d, 2)}× mayor con ventana cerrada",
         color=BLANCO,
         fontsize=20,
@@ -1087,11 +1197,62 @@ def dibujar_escena_final(
         va="center",
     )
 
+    # Gráfica medida C(t) en coordenadas de pantalla dentro del veredicto.
+    gx0, gy0, gw, gh = 56.0, 862.0, 968.0, 726.0
     ax.add_patch(
         FancyBboxPatch(
-            (56, 922),
+            (gx0, gy0),
+            gw,
+            gh,
+            boxstyle="round,pad=0,rounding_size=22",
+            facecolor="#0E1424",
+            edgecolor=BORDE,
+            lw=1.8,
+        )
+    )
+    ax.text(
+        gx0 + 30,
+        gy0 + 40,
+        "Evolución temporal de PM₂.₅ (µg/m³)",
+        color=ORO,
+        fontsize=19,
+        fontweight="bold",
+        va="center",
+    )
+    px0, px1 = gx0 + 115.0, gx0 + gw - 42.0
+    py0, py1 = gy0 + 88.0, gy0 + gh - 74.0
+    c_top = 14800.0
+
+    for val_y in (0, 2000, 6000, 10000, 14000):
+        yy = py1 - (val_y / c_top) * (py1 - py0)
+        ax.plot([px0, px1], [yy, yy], color="#23304C", lw=1.1, zorder=4)
+        ax.text(px0 - 14, yy, formatear_entero(val_y), color=GRIS, fontsize=13.5, ha="right", va="center")
+
+    for h_tick, lbl in ((0.0, "22:00"), (2.0, "00:00"), (4.0, "02:00"), (6.0, "04:00"), (8.0, "06:00")):
+        xx = px0 + (h_tick / p.duracion_h) * (px1 - px0)
+        ax.plot([xx, xx], [py0, py1], color="#1B253B", lw=1.0, zorder=4)
+        ax.text(xx, py1 + 26, lbl, color=GRIS, fontsize=14, ha="center", va="center")
+
+    xs_plot = px0 + (res.t_h / p.duracion_h) * (px1 - px0)
+    ys_cer = py1 - (res.c_cerrada / c_top) * (py1 - py0)
+    ys_abi = py1 - (res.c_abierta / c_top) * (py1 - py0)
+    y_eq = py1 - (res.c_inf_abierta / c_top) * (py1 - py0)
+
+    ax.plot([px0, px1], [y_eq, y_eq], color=ORO, lw=1.8, linestyle="--", zorder=5)
+    ax.plot(xs_plot, ys_cer, color=ROJO, lw=4.2, zorder=6)
+    ax.plot(xs_plot, ys_abi, color=VERDE, lw=4.2, zorder=6)
+    ax.scatter([xs_plot[-1], xs_plot[-1]], [ys_cer[-1], ys_abi[-1]], s=95, c=[ROJO, VERDE], zorder=7)
+
+    ax.text(px1 - 12, ys_cer[-1] - 26, "Cerrada: 13 187 µg/m³", color=ROJO, fontsize=16.5, fontweight="bold", ha="right")
+    ax.text(px1 - 12, y_eq - 24, "Equilibrio C∞ = 2 000 µg/m³", color=ORO, fontsize=15, fontweight="bold", ha="right")
+    ax.text(px1 - 12, ys_abi[-1] + 34, "Abierta: 1 999 µg/m³", color=VERDE, fontsize=16.5, fontweight="bold", ha="right")
+
+    # Equivalencia científica (Liu et al., 2003) al pie del veredicto.
+    ax.add_patch(
+        FancyBboxPatch(
+            (56, 1614),
             968,
-            168,
+            174,
             boxstyle="round,pad=0,rounding_size=22",
             facecolor="#151C2E",
             edgecolor=BORDE,
@@ -1100,7 +1261,7 @@ def dibujar_escena_final(
     )
     ax.text(
         540,
-        978,
+        1672,
         f"1 espiral = {p.cigarrillos_min}–{p.cigarrillos_max} cigarrillos de humo fino (PM₂.₅)",
         color=BLANCO,
         fontsize=22,
@@ -1110,7 +1271,7 @@ def dibujar_escena_final(
     )
     ax.text(
         540,
-        1038,
+        1734,
         "Fuente: Liu et al., 2003 (Environ. Health Perspect. 111:1454–1460)",
         color=GRIS,
         fontsize=16,
@@ -1118,51 +1279,52 @@ def dibujar_escena_final(
         va="center",
     )
 
-    # Tarjeta inferior de suscripción (exclusiva de los últimos 3 s).
+
+def dibujar_escena_tarjeta_final(ax) -> None:
+    """Dibuja la escena 7 (42-45 s): tarjeta única a pantalla completa en fondo vino.
+
+    Parámetros:
+        ax: Ejes de Matplotlib de la figura 1080x1920.
+    """
+    ax.add_patch(Rectangle((0, 0), ANCHO, ALTO, facecolor=VINO, edgecolor="none", zorder=0))
     ax.add_patch(
         FancyBboxPatch(
-            (28, 1146),
-            1024,
-            682,
-            boxstyle="round,pad=0,rounding_size=28",
-            facecolor="#170E18",
+            (52, 260),
+            976,
+            1280,
+            boxstyle="round,pad=0,rounding_size=46",
+            facecolor=VINO,
             edgecolor=ORO,
-            lw=2.8,
-        )
-    )
-    ax.add_patch(
-        FancyBboxPatch(
-            (64, 1180),
-            952,
-            614,
-            boxstyle="round,pad=0,rounding_size=24",
-            facecolor="#240A15",
-            edgecolor=VINO,
-            lw=2.0,
+            linewidth=4.0,
+            zorder=2,
         )
     )
     logo = cargar_logo()
-    ax.imshow(logo, extent=(430, 650, 1445, 1225), origin="upper", zorder=5)
+    ax.imshow(logo, extent=(430, 650, 580, 360), origin="upper", zorder=5)
+    ax.text(540, 690, "¡Suscríbete!", color=ORO, fontsize=49, fontweight="bold", ha="center", va="center", zorder=6)
     ax.text(
         540,
-        1525,
-        "Ciencia y tecnología sin humo",
-        color=BLANCO,
-        fontsize=34,
+        865,
+        "Ciencia y tecnología",
+        color="#FFFFFF",
+        fontsize=44,
         fontweight="bold",
         ha="center",
         va="center",
+        zorder=6,
     )
-    ax.text(540, 1620, "@reoxlab", color=ORO, fontsize=36, fontweight="bold", ha="center", va="center")
     ax.text(
         540,
-        1710,
-        "Suscríbete para más simulaciones en Python",
-        color=GRIS,
-        fontsize=22,
+        960,
+        "sin humo",
+        color="#FFFFFF",
+        fontsize=49,
+        fontweight="bold",
         ha="center",
         va="center",
+        zorder=6,
     )
+    ax.text(540, 1185, "@reoxlab", color=ORO, fontsize=39, fontweight="bold", ha="center", va="center", zorder=6)
 
 
 def generar_musica_cc0(ruta_wav: Path, duracion_s: float = DURACION_VIDEO_S) -> None:
@@ -1181,7 +1343,6 @@ def generar_musica_cc0(ruta_wav: Path, duracion_s: float = DURACION_VIDEO_S) -> 
     t = np.arange(n_muestras, dtype=np.float64) / tasa
     audio = np.zeros((n_muestras, 2), dtype=np.float64)
 
-    # Progresión atmosférica en Re menor (Dm - Bb - F - C).
     acordes = (
         (146.83, 220.00, 261.63, 349.23),
         (116.54, 174.61, 233.08, 293.66),
@@ -1189,7 +1350,6 @@ def generar_musica_cc0(ruta_wav: Path, duracion_s: float = DURACION_VIDEO_S) -> 
         (130.81, 196.00, 261.63, 329.63),
     )
 
-    # Pulso melódico suave cada 0,5 s durante todo el vídeo.
     n_pulsos = int(duracion_s / 0.5)
     for k in range(n_pulsos):
         inicio = k * 0.5
@@ -1206,13 +1366,11 @@ def generar_musica_cc0(ruta_wav: Path, duracion_s: float = DURACION_VIDEO_S) -> 
         amp = 0.13 if inicio < 42.0 else 0.15
         audio[i0:i1] += amp * onda[:, None] * pan
 
-    # Colchón armónico grave continuo para el tramo de simulación (12-42 s).
-    mascara_pad = np.clip((t - 11.5) / 1.5, 0.0, 1.0) * np.clip((43.0 - t) / 1.5, 0.0, 1.0)
+    mascara_pad = np.clip((t - 0.5) / 2.0, 0.0, 1.0) * np.clip((43.0 - t) / 1.5, 0.0, 1.0)
     pad = 0.06 * (np.sin(2.0 * np.pi * 73.42 * t) + 0.5 * np.sin(2.0 * np.pi * 110.0 * t)) * mascara_pad
     audio[:, 0] += pad
     audio[:, 1] += pad
 
-    # Fundido de entrada y salida suave para evitar chasquidos.
     fade = np.minimum(1.0, t / 0.6) * np.clip((duracion_s - t) / 1.4, 0.0, 1.0)
     audio *= fade[:, None]
     audio = np.clip(audio, -0.92, 0.92)
@@ -1256,12 +1414,12 @@ def renderizar_fotograma(
     ax.set_ylim(ALTO, 0)
     ax.axis("off")
 
-    if t_video < 12.0:
-        dibujar_escena_codigo(ax, t_video)
-    elif t_video < 42.0:
+    if t_video < DURACION_SIM_VIDEO_S:
         dibujar_escena_simulacion(ax, t_video, p, res, particulas, rejilla_x, rejilla_y)
+    elif t_video < 42.0:
+        dibujar_escena_veredicto(ax, p, res, resumen)
     else:
-        dibujar_escena_final(ax, p, resumen)
+        dibujar_escena_tarjeta_final(ax)
 
     canvas.draw()
     rgba = np.asarray(canvas.buffer_rgba())
@@ -1280,7 +1438,7 @@ def renderizar_video(salida: Path = RUTA_VIDEO) -> dict[str, float]:
     p = ParametrosHabitacion()
     res = simular_noche(p)
     resumen = medir_resumen(res, p)
-    particulas = precomputar_particulas(res, n_fotogramas=900, max_particulas=650)
+    particulas = precomputar_particulas(res, n_fotogramas=FOTOGRAMAS_SIM, max_particulas=650)
 
     gx = np.linspace(0.0, 1024.0, 128, dtype=np.float32)
     gy = np.linspace(0.0, 584.0, 74, dtype=np.float32)

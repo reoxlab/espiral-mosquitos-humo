@@ -1,144 +1,203 @@
-# SPEC — espiral-mosquitos-humo v1.0.0 (Reox Lab)
+# SPEC — espiral-mosquitos-humo v1.1.0 (RE-RENDER, esqueleto maestro)
 
-## Objetivo
-CONSTRUIR (no verificar) un vídeo Reox Lab de 45,0 s que replique en **Python**
-el reel de Oddly Cubes (@oddlycubes) «Mosquito coil in a closed room?»
-(Instagram reel DgpuxZ1Ts70, publicado 7 dic 2026 07:17 CST, 6 me gusta,
-0 comentarios; pie: «Same coil, same bedroom, one whole night. Window shut:
-the room fills with smoke. Window open: 8× less. One coil = 75–137 cigarettes
-of fine smoke (Liu et al., 2003). Do you sleep with a coil on?»).
-Nuestra versión usa un modelo físico real (balance de masa) en vez de
-números sin unidad, con marca Reox Lab, números medidos y música propia.
-La publicación la hace el agente principal, no este trabajo.
+## Contexto
 
-## Lo que muestra el original (verificado por navegador el 7 dic 2026)
-- 22,2 s por vuelta, animación 2D vertical, sin personas reales ni mosquitos
-  visibles. Misma habitación y misma espiral, ventana cerrada vs abierta,
-  noche simulada de 8 horas (22:00 a 6:00).
-- Estructura: 0–3 s título «Mosquito coil in a closed room? 🦟» y subtítulo
-  «🌙 10:01 PM», contadores en 0; 3–7 s tarjeta «Same coil. Same bedroom.»;
-  7–18 s time-lapse «▶️ All night…» con el reloj avanzando (10:09 PM →
-  11:54 PM → 1:46 AM → 4:02 AM → 4:20 AM → 5:29 AM → 6:00 AM); 18–22 s
-  tarjeta final sobre los paneles oscurecidos. Bucle.
-- Dos paneles apilados, dormitorio idéntico de noche, fondo azul marino
-  oscuro: cama horizontal en el centro (marco de madera marrón, almohada y
-  sábanas blancas, manta azul), persona tumbada boca arriba con la cabeza a
-  la izquierda, pelo oscuro, ojos cerrados y una «z» de dormir; a la
-  izquierda, mesilla marrón con lamparita de pantalla blanca apagada; a la
-  derecha, puerta marrón cerrada; a la izquierda de cada panel, ventana
-  estrecha con luna creciente.
-- Panel superior «WINDOW SHUT» en píldora roja: ventana cerrada. Panel
-  inferior «WINDOW OPEN» en píldora verde: la misma ventana abierta hacia
-  fuera, en perspectiva, con 4 flechitas grises que salen por ella.
-- Espiral: en los dos paneles, espiral verde plana en el suelo, abajo a la
-  derecha, junto a la puerta y a los pies de la cama, con una puntita naranja
-  encendida; al principio etiqueta blanca «COIL ON 🌀» a los pies de la cama.
-- Humo: nube difusa gris-blanquecina con multitud de puntitos blancos
-  (partículas) que nace en la espiral y sube. Con la ventana cerrada la nube
-  crece desde la derecha, cubre la mitad derecha, luego casi todo el cuarto
-  y se acumula también bajo la cama. Con la ventana abierta queda solo una
-  nube baja y tenue junto al suelo, a la derecha, y el resto sigue oscuro y
-  despejado.
-- Cifras del original (SIN unidad declarada en el vídeo: son números del
-  vídeo, no concentraciones medidas): «SMOKE IN THE ROOM» por panel y dos
-  barras rojo/verde debajo; «Coil smoke so far ≈ X cigarettes»; «You
-  breathe» en píldora negra sobre la cabeza del durmiente.
-  10:01 PM: 0 / 0, respirado 0 / 0, ≈ 0 cigarrillos.
-  10:09 PM: 41 / 42, respirado 0 / 0, ≈ 1.
-  11:54 PM: 672 / 318, respirado 0 / 0, ≈ 18.
-  1:46 AM: 1.305 / 349, respirado 5 / 0, ≈ 35.
-  4:02 AM: 2.002 / 339, respirado 29 / 0, ≈ 57.
-  4:20 AM: 2.106 / 341, respirado 32 / 0, ≈ 59.
-  5:29 AM: 2.455 / 342, respirado 50 / 0.
-  6:00 AM: 2.601 / 335, respirado 66 / 0; el contador de cigarrillos queda
-  tapado por la tarjeta final (≈ 0,16 cigarrillos por minuto simulado,
-  llegaría a unos 75). El panel abierto se estabiliza en torno a 335–349
-  desde ~1:46 AM; el cerrado sigue subiendo casi lineal. Cociente final
-  2.601 / 335 = 7,76, que el vídeo redondea a 8×.
-- Tarjeta final: «1 mosquito coil = 75–137 cigarettes 🚬 of fine smoke
-  (PM2.5) / Liu et al., 2003 study»; «Never in a closed room. / Use a net
-  🛏️ or open a window 🪟»; «Do you sleep with a coil on? 👇»;
-  «Window shut: 8× more smoke 😮»; «You breathe: 66 vs 0». Única fuente:
-  Liu et al., 2003. Sin fórmulas ni ecuaciones. Audio original sin
-  narración ni música identificable.
+Re-render de `espiral-mosquitos-humo` v1.0.0 a v1.1.0. La v1.0.0 NO
+cumple el esqueleto maestro (guía de marca §2.3). Triaje de la v1.0.0
+(fotogramas leídos t=0, t=22, t=39, t=43,5 en la VM, 45,000000 s,
+1080×1920, 30 fps, h264 + AAC, md5 b62ad30480ed40f571ce2e2e9ca30571):
 
-## Qué debe construir este trabajo
-Repo `fpena/espiral-mosquitos-humo` en Magi, rama `dev`. Python (matplotlib
-o pygame; elegir una y documentarla). Todo el código con funciones comentadas
-en español (qué hace, parámetros, qué devuelve y lo no obvio). Graphify en
-`graphify-out/` (se ignora en git).
-
-### Modelo físico (la mejora frente al original: números con unidad)
-- Balance de masa en el cuarto (modelo de caja): dC/dt = S/V − λ·C, donde
-  C es la concentración de PM2.5 (µg/m³), S la tasa de emisión de la espiral
-  (µg/h), V el volumen del cuarto (m³) y λ la tasa de renovación de aire
-  (1/h).
-- Ventana cerrada: λ ≈ 0 (solo infiltración, documentar el valor usado) →
-  la concentración crece casi linealmente toda la noche.
-- Ventana abierta: λ > 0 (documentar el valor, p. ej. varias renovaciones
-  por hora) → la concentración tiende exponencialmente a un equilibrio
-  C∞ = S/(V·λ) y se estabiliza.
-- Parámetros con valores realistas y documentados: volumen del cuarto,
-  tasa de emisión de la espiral, λ cerrada y λ abierta, tasa de respiración
-  del durmiente para la dosis inhalada acumulada. La equivalencia
-  «1 espiral = 75–137 cigarrillos de humo fino (PM2.5), Liu et al., 2003»
-  se cita como fuente, no se inventa.
-- Las partículas visibles (puntitos blancos que salen de la espiral y
-  suben) son la visualización del modelo: su densidad sigue la
-  concentración C(t) de cada panel.
-- El contador «respirado» es la dosis inhalada acumulada (concentración ×
-  tasa de respiración × tiempo), en las mismas unidades en ambos paneles.
-- Comportamiento objetivo MEDIDO (no forzado): el panel cerrado termina
-  con varias veces más humo que el abierto (el original mide 7,76×; el
-  nuestro debe medir su propio cociente y publicarlo, sea cual sea, sin
-  ajustar los parámetros para copiar el 8×). El panel abierto debe
-  estabilizarse antes del final de la noche; el cerrado debe seguir
-  subiendo.
-
-### Vídeo (45,0 s, 1080×1920, 30 fps)
-- 0–12 s: panel de código con desplazamiento por TODO el archivo fuente real
-  (el programa Python completo, no solo unas líneas), con sintaxis legible.
-- 12–42 s: los dos paneles apilados (cerrada arriba en rojo, abierta abajo
-  en verde) con el dormitorio idéntico, la espiral con su brasa, el humo de
-  partículas, el reloj simulado avanzando de 22:00 a 6:00, los contadores de
-  humo por panel (en µg/m³, con unidad), las barras rojo/verde, el contador
-  de cigarrillos equivalentes y el contador de dosis respirada; la simulación
-  llena el cuadro 9:16, paneles grandes, poco aire vacío.
-- 42–45 s: tarjeta final con los números MEDIDOS (concentración final en
-  cada panel, cociente, dosis respirada en cada panel, equivalencia en
-  cigarrillos con su cita «Liu et al., 2003») y tarjeta de suscripción.
-- Marca fija: logo v2 de circuito dorado visible en la pastilla superior
-  todo el tiempo (`assets/logo-v2.png`), título «¿Duermes con una espiral
+- **Panel de código completo 0–12 s al inicio** (simulacion.py, 204
+  líneas, desplazamiento pasivo): viola la regla 2026-12-07 — ningún
+  vídeo abre con el panel de código. El gancho debe ser el fenómeno
+  en movimiento desde el fotograma 0.
+- **Cabecera CONFORME**: gráfico del logo v2 circuito dorado junto a
+  «REOX LAB» desde t=0, pregunta «¿Duermes con una espiral
   antimosquitos encendida?» y subtítulo «Ventana cerrada vs ventana
-  abierta», «Simulado con Python» abajo en todos los fotogramas, tarjeta de
-  suscripción solo al final («Ciencia y tecnología sin humo» + @reoxlab).
-- Todo en español y sistema métrico. Música sintetizada propia, dedicada al
-  dominio público (CC0 1.0), documentada (sin música con licencia ajena).
-- Audio OBLIGATORIO (el vídeo no puede ser mudo).
-- Advertencia de honestidad: los contadores del original no declaran unidad;
-  los nuestros sí (µg/m³) y nunca se presentarán los números del original
-  como medidos por nosotros.
+  abierta». Se conserva.
+- **Pastilla «Simulado con Python» en el pie** (y ≈ 1870, bajo la UI
+  de las apps) en t=0, t=22 y t=39: ahora en pastilla bajo la
+  cabecera (y ≈ 130–200).
+- **Sin fragmento de código a mitad del vídeo**: t=22 es simulación
+  pura, sin código. El núcleo técnico 20–24 s debe llevar 1–6 líneas
+  reales del código, fijas, letra grande.
+- **Veredicto y tarjeta final comparten el mismo fotograma** (t=43,5:
+  resultados medidos arriba y tarjeta de suscripción abajo en el
+  mismo cuadro): el veredicto es 36–42 s y la tarjeta final es solo
+  42–45 s, a pantalla completa, diseño vino único. Ahora separados.
+- **Tarjeta final no es el diseño único**: caja vino sobre fondo
+  oscuro, lema en blanco y «Suscríbete para más simulaciones en
+  Python» sin «¡Suscríbete!» dorado como titular. Ahora fondo vino
+  `#80001E` a pantalla completa, «¡Suscríbete!» en dorado, lema
+  «Ciencia y tecnología sin humo» en blanco, `@reoxlab` en dorado.
+- **Simulación y números CONFORMES** (t=22: cerrada 4 826 µg/m³,
+  respirado 2 282 µg; abierta 1 847 µg/m³, respirado 1 186 µg;
+  t=39: cerrada 12 410 µg/m³, abierta 1 999 µg/m³, cociente 6,21×
+  en curso; t=43,5: finales 13 187 / 1 999 µg/m³, cociente 6,60×,
+  dosis 4,02×). Los números medidos NO cambian.
+- **Sin leyenda de crédito al autor original** en los fotogramas
+  (no aparece Oddly Cubes / @oddlycubes en el vídeo): conforme.
+  La mención «Liu et al., 2003» en pantalla es una fuente
+  científica, no una leyenda de crédito al autor del reel; se
+  conserva en el vídeo (ver nota sobre el texto, abajo).
+- **Música**: el pie de t=43,5 dice «Música CC0 1.0». Verificar en
+  el repo que la pista es propia CC0 1.0 sintetizada; si no lo es,
+  sustituirla por música propia CC0 (variante ambiente armónico
+  suave) y documentarla.
+- **Duración 45,0 s**: ya correcta, se mantiene exacta.
 
-### Tests exigidos (pytest, todos en verde)
-1. El modelo de caja con λ ≈ 0 crece casi linealmente (desviación de la
-   linealidad dentro de tolerancia documentada).
-2. El modelo de caja con λ > 0 tiende a un equilibrio (la concentración al
-   final de la noche está dentro del 5 % de C∞ = S/(V·λ)).
-3. El cociente final cerrado/abierto es mayor que 1 y se publica el valor
-   medido (sin forzar un valor objetivo).
-4. La dosis respirada acumulada del panel cerrado es mayor que la del
-   abierto.
-5. El vídeo existe, dura 45,0 s, es 1080×1920, 30 fps y tiene audio real.
-6. «Simulado con Python» y el logo v2 están presentes en los fotogramas
-   (verificar por imagen, no por texto del código).
-7. La tarjeta de suscripción aparece solo en los últimos 3 s.
+Los números medidos NO cambian. El texto de publicación se conserva
+tal cual (pendientes de decisión del coordinador, NO quitar nada
+unilateralmente — ver «Pendientes de decisión» abajo).
+**Publica lun 1 feb 2027 19:00 CST en las 5 redes.**
 
-### Entrega
-- Commit en `dev` + push a `origin/dev`.
-- Vídeo en `video/espiral-mosquitos-humo-9x16-v100.mp4`.
-- Informe con: HEAD, tests (n/n), md5 del vídeo, parámetros finales
-  (V, S, λ cerrada, λ abierta, tasa de respiración), concentraciones
-  finales medidas en cada panel (µg/m³), cociente medido, dosis respirada
-  medida en cada panel y equivalencia en cigarrillos con su cita.
-- Decir «inspirado en Oddly Cubes (@oddlycubes)» en el README y en el texto
-  de publicación, con el enlace al reel.
+Repo: `/home/rixuko/espiral-mosquitos-humo` (rama `dev`, remoto
+`origin` Gitea `fpena/espiral-mosquitos-humo`). Entorno Skynet: venv
+`/home/rixuko/venvs/reoxlab-render`. Logo v2:
+`/home/rixuko/logo-v2.png`.
+
+## Entrega
+
+- Vídeo: `entrega/espiral-mosquitos-humo-9x16-v110.mp4`, **45,0 s
+  exactos**, 1080×1920, 30 fps, h264, **con pista de audio real**
+  (música propia CC0, sin voz genérica, sin narración).
+- Español en pantalla, **una cifra por plano**, coma decimal.
+- Sin leyenda de crédito al autor original en el vídeo.
+- Toda función nueva o tocada lleva comentario/docstring en español.
+- Tests en verde (pytest del proyecto).
+- Commit en `dev` + push a `origin/dev`. Informe con HEAD, tests,
+  md5 del vídeo y números medidos.
+
+## Esqueleto maestro (45 s, guía §2.3)
+
+Capas fijas: logo v2 (gráfico, no solo texto) en cabecera desde el
+fotograma 0 junto a `REOX LAB`; pastilla «Simulado con Python» bajo
+la cabecera (y ≈ 130–200, NUNCA en el pie); simulación a cuadro
+completo 9:16, paneles grandes sin aire vacío; música propia CC0;
+zonas seguras libres.
+
+1. **0–3 s — Gancho:** los dos dormitorios YA en movimiento desde
+   el fotograma 0 (humo de partículas naciendo en la espiral y
+   subiendo, reloj simulado avanzando desde las 22:00), con la
+   pregunta en grande encima (1 línea): «¿Duermes con una espiral
+   antimosquitos encendida?». Cero código. Nada de panel de código
+   al inicio.
+2. **3–10 s — Referencia:** se señalan los dos dormitorios
+   idénticos y la condición que se va a variar (ventana cerrada
+   arriba en rojo, ventana abierta abajo en verde); una cifra por
+   plano (concentración inicial 0 µg/m³, noche de 8,0 h).
+3. **10–20 s — Cambio:** la noche avanza (reloj 22:00 → ~00:30);
+   el panel cerrado acumula humo y el abierto se mantiene tenue;
+   contadores en vivo con coma decimal.
+4. **20–24 s — Núcleo técnico:** sobre la simulación, fragmento
+   FIJO de 1–6 líneas clave del código real, letra grande, sin
+   recortar. Usar líneas reales del modelo, p. ej. la ecuación de
+   balance de masa `dC/dt = S/V − λ·C` y su paso temporal
+   (solve_ivp / actualización de C y de la dosis). El archivo
+   completo queda en el repo y enlazado en la descripción.
+5. **24–36 s — Contraste:** los dos paneles con la misma escala;
+   el cerrado sigue subiendo casi lineal y el abierto se estabiliza
+   cerca del equilibrio C∞ = 2 000 µg/m³; se señala dónde divergen
+   (cociente en vivo).
+6. **36–42 s — Veredicto:** se responde la pregunta inicial con
+   los números medidos: cerrada 13 187 µg/m³, abierta 1 999 µg/m³,
+   cociente 6,60× más concentración, dosis inhalada 4,02× mayor
+   (20 252 µg / 20,25 mg frente a 5 040 µg / 5,04 mg). Una cifra
+   principal por plano, con su contexto (instantáneo durante la
+   simulación, final medido en el veredicto). La equivalencia
+   «1 espiral = 75–137 cigarrillos de humo fino (PM₂.₅), Liu et
+   al., 2003» va en el veredicto como fuente científica, como en
+   la v1.0.0.
+7. **42–45 s — Tarjeta final (3 s, diseño único):** fondo vino
+   `#80001E` a pantalla completa, «¡Suscríbete!» en dorado, lema
+   «Ciencia y tecnología sin humo» en blanco, `@reoxlab` en
+   dorado. Solo al final; el veredicto ya terminó.
+
+## Números (NO cambian; medidos en la corrida)
+
+- Dormitorio V = 30 m³ (3,0 × 4,0 × 2,5 m); emisión de la espiral
+  S = 60 mg/h (60 000 µg/h); noche simulada 8,0 h (22:00–06:00);
+  respiración 6,0 L/min (0,36 m³/h).
+- Ventana cerrada: λ = 0,05 h⁻¹ → concentración final
+  **13 187 µg/m³**, dosis respirada **20 252 µg (20,25 mg)**;
+  sigue subiendo al amanecer.
+- Ventana abierta: λ = 1,00 h⁻¹ → equilibrio C∞ = 2 000 µg/m³,
+  concentración final **1 999 µg/m³**, dosis respirada
+  **5 040 µg (5,04 mg)**.
+- Cociente medido: **6,60×** más concentración y **4,02×** más
+  dosis inhalada con la ventana cerrada.
+- Equivalencia (fuente, no medida nuestra): 1 espiral = 75–137
+  cigarrillos de humo fino PM₂.₅ (Liu et al., 2003).
+- Modelo: dC/dt = S/V − λ·C (balance de masa, caja única).
+
+## Qué quitar respecto a v1.0.0
+
+- El panel de código completo 0–12 s al inicio (ahora gancho con
+  la simulación en movimiento desde t=0; el código va solo como
+  fragmento fijo 20–24 s).
+- «Simulado con Python» en el pie (ahora en la pastilla bajo la
+  cabecera).
+- El veredicto y la tarjeta final en el mismo fotograma (ahora
+  veredicto 36–42 s y tarjeta vino única 42–45 s a pantalla
+  completa).
+- La tarjeta final en caja sobre fondo oscuro sin «¡Suscríbete!»
+  dorado (ahora el diseño único vino).
+- Música con licencia ajena si la hubiera (verificar; ahora música
+  propia CC0 1.0 documentada).
+
+## Pendientes de decisión (coordinador / Francisco — NO tocar sin sí expreso)
+
+1. **#cfd en el texto de publicación.** El texto lleva `#ReoxLab
+   #cfd`, pero este vídeo es un modelo de balance de masa de aire
+   interior (dC/dt = S/V − λ·C, caja única), NO una simulación CFD
+   (no hay campo de velocidades, ni malla, ni OpenFOAM/AeroJAX).
+   Criterio del trabajador: **#cfd es un error, igual que el de
+   choque-cuartotubo (mecánica con #cfd)** — el hashtag correcto
+   sería de aire interior / salud, p. ej. `#aireinterior` o
+   `#salud`, o simplemente solo `#ReoxLab`. No se quita
+   unilateralmente: decide el coordinador al actualizar el cron.
+2. **Referencia «Liu et al., 2003» en el texto de publicación.**
+   La regla vigente dice que las referencias quedan solo en docs
+   internos; el texto incluye el párrafo «Referencia científica:
+   1 espiral equivale a 75–137 cigarrillos de humo fino PM₂.₅
+   (Liu et al., 2003)». Criterio del trabajador: **el párrafo es
+   contenido científico (la cifra 75–137 es el dato que da sentido
+   al vídeo y la cita es la fuente de esa cifra, no una leyenda de
+   crédito al autor del reel)** — distinto de «Inspirado en…» /
+   «de [autor]» / enlace al reel original, que sí están prohibidos
+   y aquí NO aparecen. Mi criterio es **conservarlo** (quitarlo
+   dejaría la equivalencia 75–137 sin fuente y el veredicto del
+   vídeo la cita igual), pero la decisión es del coordinador: si
+   decide quitarlo del texto, la cifra seguiría en el vídeo con su
+   fuente en pantalla. No se corta unilateralmente.
+
+## Render
+
+Reutilizar el modelo y el render de la v1.0.0 adaptando duraciones
+y escenas al esqueleto de arriba (la simulación y los números no
+cambian). Música: verificar que la pista de la v1.0.0 es propia CC0
+1.0 sintetizada; si no, replicar `soundtrack()` de
+`pong-ia/render.py` (variante ambiente armónico suave, CC0 1.0).
+Añadir/actualizar tests: duración 45,0 s; 1080×1920; 30 fps; pista
+de audio presente; primer fotograma con simulación en movimiento
+(dormitorios con humo, no panel de código); tarjeta final solo en
+los últimos 3 s; logo v2 presente en cabecera; pastilla de
+herramienta bajo la cabecera (no en el pie).
+
+## Verificación antes de entregar
+
+- `ffprobe`: 1080×1920, 30 fps, 45,0 s, pista de audio presente.
+- Fotogramas leídos: t≈0 (gancho en movimiento), t≈22 (núcleo
+  técnico con fragmento de código), t≈39 (veredicto), t≈43,5
+  (tarjeta vino única).
+- `md5sum` del vídeo anotado en el informe.
+- `git log --oneline -3` y `git status` limpio tras el push;
+  HEAD = origin/dev.
+- Crons (SOLO tras verificar, los actualiza el coordinador):
+  IG/Threads `publish-espiral-mosquitos-humo-ig-threads` a v1.1.0
+  (con las decisiones pendientes de arriba resueltas). FB/YT
+  (`schedule-espiral-mosquitos-humo-fb-yt-jan6`, dispara lun 4 ene
+  19:00) y X (`schedule-espiral-mosquitos-humo-x-jan6`, dispara lun
+  4 ene 19:00): si el re-render termina antes de que disparen,
+  el coordinador los actualiza a v1.1.0; si no, programarán la
+  v1.0.0.
