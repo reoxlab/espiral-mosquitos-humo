@@ -40,7 +40,6 @@ python3 -m pytest -v
 
 - Vídeo generado (v1.1.0): [entrega/espiral-mosquitos-humo-9x16-v110.mp4](entrega/espiral-mosquitos-humo-9x16-v110.mp4) (45,0 s, 1080×1920, 30 fps; gancho directo en t=0, núcleo técnico en 20–24 s, veredicto en 36–42 s y tarjeta final vino `#80001E` en 42–45 s)
 - Texto de publicación sugerido: [docs/publicacion.md](docs/publicacion.md)
-- Grafo local del código: `graphify-out/graph.json` (generado con Graphify, ignorado en Git)
 
 ## Créditos y licencia sonora
 
